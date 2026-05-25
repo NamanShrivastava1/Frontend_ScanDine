@@ -61,8 +61,25 @@ export default function VerifyOtp() {
     }
   };
 
-  const handleResend = () => {
-    toast.error("Resend OTP is not available yet. Please register again if your OTP expired.");
+  const handleResend = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    const userId = localStorage.getItem("otpUserId");
+    if (!userId) {
+      toast.error("No user ID found. Please register again.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await api.post("/users/resend-otp", { userId });
+      toast.success(res.data.message || "OTP resent successfully. Please check your email.");
+      setStatus("idle");
+      setOtp(Array(6).fill("")); // Reset otp input boxes
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to resend OTP");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -107,7 +124,12 @@ export default function VerifyOtp() {
         >
           {isSubmitting ? "Verifying..." : "Verify OTP"}
         </Button>
-        <Button variant="ghost" onClick={handleResend} className="w-full">
+        <Button
+          variant="ghost"
+          onClick={handleResend}
+          disabled={isSubmitting}
+          className="w-full"
+        >
           Resend OTP
         </Button>
       </div>
