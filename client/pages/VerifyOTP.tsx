@@ -1,9 +1,9 @@
 import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import axios from "axios";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { ArrowLeft } from "lucide-react";
 
 export default function VerifyOtp() {
   const [otp, setOtp] = useState(Array(6).fill("")); // 6 boxes
@@ -30,6 +30,15 @@ export default function VerifyOtp() {
   ) => {
     if (e.key === "Backspace" && !otp[index] && index > 0) {
       inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData("text").trim();
+    if (/^\d{6}$/.test(pasteData)) {
+      setOtp(pasteData.split(""));
+      inputRefs.current[5]?.focus();
     }
   };
 
@@ -103,6 +112,7 @@ export default function VerifyOtp() {
               value={digit}
               onChange={(e) => handleChange(e.target.value, i)}
               onKeyDown={(e) => handleKeyDown(e, i)}
+              onPaste={handlePaste}
               className={`w-12 h-12 text-center text-lg font-semibold rounded-lg border 
                 bg-background text-foreground outline-none transition
                 focus:ring-2 
@@ -133,6 +143,15 @@ export default function VerifyOtp() {
         >
           Resend OTP
         </Button>
+        <div className="text-center mt-4">
+          <Link
+            to="/signin"
+            className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 mr-1" />
+            Back to Sign In
+          </Link>
+        </div>
       </div>
     </div>
   );

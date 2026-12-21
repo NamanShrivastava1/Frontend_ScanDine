@@ -17,6 +17,7 @@ import SignIn from "./pages/SignIn";
 import NotFound from "./pages/NotFound";
 import VerifyOtp from "./pages/VerifyOTP";
 import ForgotPassword from "./pages/ForgotPassword";
+import Privacy from "./pages/Privacy";
 import { AuthProvider } from "./auth/AuthProvider";
 
 const queryClient = new QueryClient();
@@ -65,6 +66,7 @@ const App = () => (
             <Route path="/dashboard/qrcode" element={<QRCodePage />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="/signup" element={<SignUp />} />
             <Route path="/signin" element={<SignIn />} />
             <Route path="/verify-otp" element={<VerifyOtp />} />

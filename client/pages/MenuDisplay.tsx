@@ -89,7 +89,7 @@ export default function MenuDisplay() {
     if (cafeId) fetchCafeAndMenu();
   }, [cafeId]);
 
-  if (loading || !cafeData)
+  if (loading)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center text-muted-foreground bg-background">
         <svg
@@ -102,6 +102,19 @@ export default function MenuDisplay() {
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
         </svg>
         <p className="text-sm font-medium tracking-wide">Crafting the menu...</p>
+      </div>
+    );
+
+  if (!cafeData)
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center text-center px-4 bg-background">
+        <h1 className="text-2xl font-bold text-foreground mb-2">Café not found</h1>
+        <p className="text-muted-foreground mb-6">
+          This café may have been removed or the menu link is invalid.
+        </p>
+        <Button asChild>
+          <Link to="/search">Browse All Cafés</Link>
+        </Button>
       </div>
     );
 
@@ -276,9 +289,13 @@ export default function MenuDisplay() {
             <div className="w-24 h-24 bg-muted/50 rounded-full flex items-center justify-center mb-6">
               <Search className="w-10 h-10 text-muted-foreground/50" />
             </div>
-            <h3 className="text-xl font-bold text-foreground mb-2">No items found</h3>
+            <h3 className="text-xl font-bold text-foreground mb-2">
+              {searchTerm.trim() ? "No matching items found" : "Menu is currently empty"}
+            </h3>
             <p className="text-muted-foreground max-w-sm">
-              We couldn't find any menu items matching your search. Try adjusting your keywords.
+              {searchTerm.trim()
+                ? "We couldn't find any menu items matching your search. Try adjusting your keywords."
+                : "This café hasn't published any available dishes yet. Please check back soon."}
             </p>
           </div>
         )}

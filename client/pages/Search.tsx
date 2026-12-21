@@ -8,31 +8,33 @@ import axios from "axios";
 import api from "@/lib/api";
 
 export default function Search() {
-  const [cafes, setCafes] = useState([]);
+  const [cafes, setCafes] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true); 
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const fetchCafes = async () => {
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const response = await api.get("/cafe/public-cafes", {
+        skipAuthRefresh: true,
+      });
+      setCafes(response.data.cafes || []);
+    } catch (error) {
+      console.error("Failed to fetch cafes", error);
+      setFetchError("Unable to load cafés right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchCafes = async () => {
-      try {
-        const response = await api.get("/cafe/public-cafes", {
-          skipAuthRefresh: true,
-        });
-        setCafes(response.data.cafes);
-      } catch (error) {
-        console.error("Failed to fetch cafes", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchCafes();
   }, []);
 
-
-
   const filteredCafes = cafes.filter((cafe) =>
-    (cafe.cafename + " " + cafe.address)
+    `${cafe.cafename || ""} ${cafe.address || ""}`
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase()),
   );
@@ -104,6 +106,13 @@ export default function Search() {
               ></path>
             </svg>
             <p className="text-sm">Loading cafés...</p>
+          </div>
+        ) : fetchError ? (
+          <div className="text-center py-12 space-y-4">
+            <p className="text-destructive">{fetchError}</p>
+            <Button onClick={fetchCafes} variant="outline">
+              Retry
+            </Button>
           </div>
         ) : (
           <div className="grid gap-4 max-w-4xl mx-auto">

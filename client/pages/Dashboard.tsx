@@ -53,7 +53,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDarkMode } from "@/hooks/use-dark-mode";
 import axios from "axios";
 import api from "@/lib/api";
@@ -62,10 +62,10 @@ import { motion } from "framer-motion";
 import { useAuth } from "@/auth/AuthProvider";
 
 export default function Dashboard() {
-  const [menuItems, setMenuItems] = useState([]);
+  const [menuItems, setMenuItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const { user, isLoading: isAuthLoading, logout } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const { user, isLoading: isAuthLoading, logout, clearAuth } = useAuth();
   const isAuthenticated = Boolean(user);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -132,15 +132,17 @@ export default function Dashboard() {
     image: string;
   }
 
-    const [cafeinfo, setCafeinfo] = useState<CafeInfo>({
-    cafename: "Café Central",
-    phoneNo: "5551234567",
-    address: "123 Main Street, Anytown",
-    description: "Artisanal coffee and fresh pastries in the heart of downtown",
+  const [cafeinfo, setCafeinfo] = useState<CafeInfo>({
+    cafename: "",
+    phoneNo: "",
+    address: "",
+    description: "",
     image: "",
   });
 
   const [isCafeCreated, setIsCafeCreated] = useState(false);
+  const [isSavingCafe, setIsSavingCafe] = useState(false);
+  const [qrImage, setQrImage] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [menuImages, setMenuImages] = useState<File[]>([]);
   const [editMenuImages, setEditMenuImages] = useState<File[]>([]);
@@ -192,19 +194,25 @@ export default function Dashboard() {
     setEditFormData({
       dishName: item.dishName,
       category: item.category,
-      description: item.description,
-      halfPrice: item.halfPrice || "",
-      fullPrice: item.fullPrice || "",
+      description: item.description || "",
+      halfPrice: item.halfPrice ?? "",
+      fullPrice: item.fullPrice ?? "",
       isChefSpecial: item.isChefSpecial || false,
     });
+    setEditMenuImages([]);
     setErrors({});
     setIsEditModalOpen(true);
   };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!isCafeCreated) {
+      toast.error("Please save your café information first.");
+      return;
+    }
+
     // Basic frontend validation
-    if (!formData.dishName || !formData.category) {
+    if (!formData.dishName.trim() || !formData.category) {
       toast.error("Please fill all required fields.");
       return;
     }
@@ -231,15 +239,26 @@ export default function Dashboard() {
       }
     }
 
+    if (menuImages.length > 5) {
+      toast.error("Maximum 5 images allowed.");
+      return;
+    }
+    for (const file of menuImages) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(`Image ${file.name} exceeds 5MB`);
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
     try {
       const payload: any = {
-        dishName: formData.dishName,
+        dishName: formData.dishName.trim(),
         category: formData.category,
         description: formData.description,
         isChefSpecial: formData.isChefSpecial,
-        price: Number(formData.fullPrice || formData.halfPrice),
-        halfPrice: formData.halfPrice ? formData.halfPrice : undefined,
-        fullPrice: formData.fullPrice ? formData.fullPrice : undefined,
+        halfPrice: formData.halfPrice ? Number(formData.halfPrice) : undefined,
+        fullPrice: formData.fullPrice ? Number(formData.fullPrice) : undefined,
       };
 
       const response = await api.post("/menu/", payload);
@@ -247,24 +266,14 @@ export default function Dashboard() {
 
       // Upload images separately if any were selected
       if (newItemId && menuImages.length > 0) {
-        if (menuImages.length > 5) {
-          toast.error("Maximum 5 images allowed.");
-        } else {
-          for (const file of menuImages) {
-            if (file.size > 5 * 1024 * 1024) {
-              toast.error(`Image ${file.name} exceeds 5MB`);
-              break;
-            }
-          }
-          const imgForm = new FormData();
-          menuImages.forEach(file => imgForm.append("images", file));
-          await api.post(`/menu/upload-images/${newItemId}`, imgForm, {
-            headers: { "Content-Type": "multipart/form-data" }
-          });
-        }
+        const imgForm = new FormData();
+        menuImages.forEach((file) => imgForm.append("images", file));
+        await api.post(`/menu/upload-images/${newItemId}`, imgForm);
       }
 
-      fetchMenuItems();
+      await fetchMenuItems();
+      resetForm();
+      setMenuImages([]);
       toast.success("Menu item added successfully!");
       setIsAddModalOpen(false);
     } catch (error: any) {
@@ -278,6 +287,8 @@ export default function Dashboard() {
       } else {
         toast.error("Something went wrong!");
       }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -332,43 +343,45 @@ export default function Dashboard() {
       return;
     }
 
+    if (editMenuImages.length > 5) {
+      toast.error("Maximum 5 images allowed.");
+      return;
+    }
+    for (const file of editMenuImages) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(`Image ${file.name} exceeds 5MB`);
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     try {
+      const halfPriceStr = editFormData.halfPrice?.toString().trim() ?? "";
+      const fullPriceStr = editFormData.fullPrice?.toString().trim() ?? "";
+
       const payload: any = {
-        dishName: editFormData.dishName,
+        dishName: editFormData.dishName.trim(),
         category: editFormData.category,
         description: editFormData.description,
+        halfPrice: halfPriceStr !== "" ? Number(halfPriceStr) : null,
+        fullPrice: fullPriceStr !== "" ? Number(fullPriceStr) : null,
+        isChefSpecial: editFormData.isChefSpecial === true,
       };
-      if (editFormData.halfPrice !== undefined) payload.halfPrice = Number(editFormData.halfPrice);
-      if (editFormData.fullPrice !== undefined) payload.fullPrice = Number(editFormData.fullPrice);
-      if (editFormData.isChefSpecial !== undefined) payload.isChefSpecial = editFormData.isChefSpecial === true;
 
       const response = await api.put(`/menu/${menuId}`, payload);
 
       // Upload images separately if any were selected
       if (editMenuImages.length > 0) {
-        if (editMenuImages.length > 5) {
-          toast.error("Maximum 5 images allowed.");
-        } else {
-          const imgForm = new FormData();
-          editMenuImages.forEach(file => imgForm.append("images", file));
-          await api.post(`/menu/upload-images/${menuId}`, imgForm, {
-            headers: { "Content-Type": "multipart/form-data" }
-          });
-        }
+        const imgForm = new FormData();
+        editMenuImages.forEach((file) => imgForm.append("images", file));
+        await api.post(`/menu/upload-images/${menuId}`, imgForm);
       }
 
-      fetchMenuItems();
+      await fetchMenuItems();
+      setEditMenuImages([]);
 
       if (response.status === 200) {
-        const updatedItem = response.data.menu;
-        setMenuItems((prevItems) =>
-          prevItems.map((item) =>
-            item._id === updatedItem._id ? updatedItem : item,
-          ),
-        );
-
         toast.success("Menu item updated successfully!");
         setIsEditModalOpen(false);
       } else {
@@ -441,14 +454,18 @@ export default function Dashboard() {
       const response = await api.delete("/users/delete");
 
       if (response.status === 200) {
+        clearAuth();
         toast.success("Your account has been deleted successfully!");
         navigate("/");
       } else {
         toast.error("Failed to delete account. Please try again.");
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error deleting account:", error);
-      toast.error("An error occurred while deleting your account. Please try again.");
+      toast.error(
+        error?.response?.data?.message ||
+          "An error occurred while deleting your account. Please try again.",
+      );
     } finally {
       setIsDeletingAccount(false);
     }
@@ -471,125 +488,180 @@ export default function Dashboard() {
     }
   };
 
-  useEffect(() => {
-    const getUserProfile = async () => {
-      const response = await api.get("/users/dashboard/profile");
-      const user = response.data.safeUser ?? response.data.user;
-      setProfileData({
-        fullname: user.fullname,
-        email: user.email,
-        mobile: user.mobile,
-      });
-      console.log(response);
-    };
-
-    getUserProfile();
-  }, []);
-
-  const cafeInfoHandler = async () => {
-    try {
-      if (isCafeCreated) {
-        const formData = new FormData();
-        if (cafeinfo.cafename) formData.append("cafename", cafeinfo.cafename);
-        if (cafeinfo.phoneNo) formData.append("phoneNo", cafeinfo.phoneNo);
-        if (cafeinfo.address) formData.append("address", cafeinfo.address);
-        if (cafeinfo.description) formData.append("description", cafeinfo.description);
-        if (logoFile) {
-          if (logoFile.size > 5 * 1024 * 1024) {
-            toast.error("Image must be smaller than 5MB");
-            return;
-          }
-          formData.append("image", logoFile);
-        }
-        await api.put("/cafe/updateCafe", formData, {
-          headers: { "Content-Type": "multipart/form-data" }
-        });
-        toast.success("Cafe information updated successfully!");
-      } else {
-        const cafePayload = {
-          cafename: cafeinfo.cafename,
-          phoneNo: cafeinfo.phoneNo,
-          address: cafeinfo.address,
-          description: cafeinfo.description,
-        };
-
-        await api.post("/cafe/createCafe", cafePayload);
-
-        // Upload image separately if selected
-        if (logoFile) {
-          if (logoFile.size > 5 * 1024 * 1024) {
-            toast.error("Image must be smaller than 5MB");
-            return;
-          }
-          const imgForm = new FormData();
-          imgForm.append("image", logoFile);
-          await api.post("/cafe/upload-image", imgForm, {
-            headers: { "Content-Type": "multipart/form-data" }
-          });
-        }
-        setIsCafeCreated(true);
-        toast.success("Cafe information saved successfully!");
-      }
-    } catch (error: any) {
-      console.error("Error saving cafe:", error.response?.data || error.message);
-      toast.error(error.response?.data?.message || "Failed to save cafe information");
-    }
-  };
-
-  
-
-  useEffect(() => {
-    fetchMenuItems();
-  }, []);
-
-  const fetchMenuItems = async () => {
+  const fetchMenuItems = useCallback(async () => {
     try {
       setLoading(true);
-
-      // Only fetch menu items, no cafe data needed
       const menuResponse = await api.get("/menu/my-menu");
       setMenuItems(menuResponse.data.menuItems || []);
-      console.log(menuResponse.data.menuItems);
-    } catch (error) {
+      setError(null);
+    } catch (error: any) {
       console.error("Error fetching menu:", error);
 
       if (error.response?.status === 401) {
         setError("Authentication failed. Please log in again.");
       } else if (error.response?.status === 404) {
-        setError("No cafe found. Please create a cafe first.");
+        setMenuItems([]);
+        setError(null);
       } else {
-        setError(error.response?.data?.message || "Dashboard only for Owners.");
+        setError(error.response?.data?.message || "Unable to load menu items.");
       }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  const fetchQRCode = useCallback(async () => {
+    try {
+      const res = await api.get("/cafe/generate-qr");
+      if (res.data?.qrCode) {
+        setQrImage(res.data.qrCode);
+      }
+    } catch (err) {
+      console.error("Error fetching QR code:", err);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchCafe = async () => {
+    if (isAuthLoading) return;
+    if (!isAuthenticated) {
+      setLoading(false);
+      return;
+    }
+
+    const loadDashboardData = async () => {
       try {
-        const res = await api.get("/cafe/showCafe");
-
-        const { cafename, phoneNo, address, description, image } = res.data.cafe;
-
-        setIsCafeCreated(true);
-
-        setCafeinfo({
-          cafename: cafename || "Cafe Placeholder",
-          phoneNo: phoneNo || "9876543210",
-          address: address || "123 Main Street, Ujjain",
-          description:
-            description || "A cozy spot for great coffee and snacks.",
-          image: image || "",
-        });
+        const profileRes = await api.get("/users/dashboard/profile");
+        const fetchedUser = profileRes.data.safeUser ?? profileRes.data.user;
+        if (fetchedUser) {
+          setProfileData({
+            fullname: fetchedUser.fullname || "",
+            email: fetchedUser.email || "",
+            mobile: fetchedUser.mobile || "",
+          });
+        }
       } catch (err) {
-        console.error("Error fetching cafe data:", err.message);
-        // Do not clear state so dummy values remain visible
+        console.error("Error fetching user profile:", err);
       }
+
+      try {
+        const cafeRes = await api.get("/cafe/showCafe");
+        const cafe = cafeRes.data?.cafe;
+        if (cafe) {
+          const { cafename, phoneNo, address, description, image, qrCode } = cafe;
+          setIsCafeCreated(true);
+          setCafeinfo({
+            cafename: cafename || "",
+            phoneNo: phoneNo || "",
+            address: address || "",
+            description: description || "",
+            image: image || "",
+          });
+          if (qrCode) {
+            setQrImage(qrCode);
+          } else {
+            fetchQRCode();
+          }
+        }
+      } catch (err: any) {
+        if (err?.response?.status !== 404) {
+          console.error("Error fetching cafe data:", err.message);
+        }
+        setIsCafeCreated(false);
+      }
+
+      await fetchMenuItems();
     };
 
-    fetchCafe();
-  }, []);
+    loadDashboardData();
+  }, [isAuthLoading, isAuthenticated, fetchMenuItems, fetchQRCode]);
+
+  const cafeInfoHandler = async () => {
+    if (!cafeinfo.cafename.trim() || !cafeinfo.phoneNo.trim() || !cafeinfo.address.trim()) {
+      toast.error("Café name, phone number, and address are required.");
+      return;
+    }
+
+    if (cafeinfo.phoneNo.trim().length < 10 || cafeinfo.phoneNo.trim().length > 15) {
+      toast.error("Phone number must be between 10 and 15 characters.");
+      return;
+    }
+
+    if (logoFile && logoFile.size > 5 * 1024 * 1024) {
+      toast.error("Image must be smaller than 5MB");
+      return;
+    }
+
+    setIsSavingCafe(true);
+    try {
+      if (isCafeCreated) {
+        const formData = new FormData();
+        formData.append("cafename", cafeinfo.cafename.trim());
+        formData.append("phoneNo", cafeinfo.phoneNo.trim());
+        formData.append("address", cafeinfo.address.trim());
+        formData.append("description", cafeinfo.description || "");
+        if (logoFile) {
+          formData.append("image", logoFile);
+        }
+        const res = await api.put("/cafe/updateCafe", formData);
+        const updatedCafe = res.data?.cafe;
+        if (updatedCafe) {
+          setCafeinfo({
+            cafename: updatedCafe.cafename || "",
+            phoneNo: updatedCafe.phoneNo || "",
+            address: updatedCafe.address || "",
+            description: updatedCafe.description || "",
+            image: updatedCafe.image || "",
+          });
+        }
+        setLogoFile(null);
+        toast.success("Cafe information updated successfully!");
+      } else {
+        const cafePayload = {
+          cafename: cafeinfo.cafename.trim(),
+          phoneNo: cafeinfo.phoneNo.trim(),
+          address: cafeinfo.address.trim(),
+          description: cafeinfo.description || "",
+        };
+
+        const createRes = await api.post("/cafe/createCafe", cafePayload);
+        let savedCafe = createRes.data?.cafe;
+
+        // Upload image separately if selected
+        if (logoFile) {
+          const imgForm = new FormData();
+          imgForm.append("image", logoFile);
+          const imgRes = await api.post("/cafe/upload-image", imgForm);
+          if (imgRes.data?.cafe) {
+            savedCafe = imgRes.data.cafe;
+          }
+        }
+
+        if (savedCafe) {
+          setCafeinfo({
+            cafename: savedCafe.cafename || "",
+            phoneNo: savedCafe.phoneNo || "",
+            address: savedCafe.address || "",
+            description: savedCafe.description || "",
+            image: savedCafe.image || "",
+          });
+        }
+        setLogoFile(null);
+        setIsCafeCreated(true);
+        await fetchMenuItems();
+        await fetchQRCode();
+        toast.success("Cafe information saved successfully!");
+      }
+    } catch (error: any) {
+      console.error("Error saving cafe:", error.response?.data || error.message);
+      toast.error(
+        error.response?.data?.message ||
+          error.response?.data?.errors?.[0]?.msg ||
+          "Failed to save cafe information",
+      );
+    } finally {
+      setIsSavingCafe(false);
+    }
+  };
 
   if (isAuthLoading) {
     return (
@@ -613,12 +685,12 @@ export default function Dashboard() {
 
         {/* Main Title */}
         <h1 className="text-4xl font-bold text-foreground mb-2">
-          Oops, something broke!
+          {error ? "Oops, something broke!" : "Sign in required"}
         </h1>
 
         {/* Optional error message */}
         <p className="text-muted-foreground mb-6">
-          {error || "An unexpected error occurred. Please try again later."}
+          {error || "Please sign in as a café owner to access your dashboard."}
         </p>
 
         {/* Action Buttons */}
@@ -839,17 +911,24 @@ export default function Dashboard() {
                 <div className="flex gap-3">
                   <Button
                     onClick={cafeInfoHandler}
+                    disabled={isSavingCafe}
                     className="bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
-                    {isCafeCreated ? "Update Cafe Information" : "Save Cafe Information"}
+                    {isSavingCafe
+                      ? "Saving..."
+                      : isCafeCreated
+                        ? "Update Cafe Information"
+                        : "Save Cafe Information"}
                   </Button>
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="border-sage text-sage hover:bg-sage/10"
-                  >
-                    <Link to="/dashboard/qrcode">Generate QR Code</Link>
-                  </Button>
+                  {isCafeCreated && (
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="border-sage text-sage hover:bg-sage/10"
+                    >
+                      <Link to="/dashboard/qrcode">Generate QR Code</Link>
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -870,6 +949,7 @@ export default function Dashboard() {
               <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
                 <DialogTrigger asChild>
                   <Button
+                    disabled={!isCafeCreated}
                     className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
                     onClick={() => setIsAddModalOpen(true)}
                   >
@@ -1061,6 +1141,11 @@ export default function Dashboard() {
             </div>
 
             {/* Menu Items List */}
+            {!isCafeCreated && (
+              <div className="p-4 rounded-lg border border-amber-500/40 bg-amber-500/10 text-sm text-foreground">
+                Please save your café details in the <strong>Café Info</strong> tab before adding menu items.
+              </div>
+            )}
             <div className="space-y-4">
               {menuItems.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -1150,10 +1235,17 @@ export default function Dashboard() {
                                         : m,
                                     ),
                                   );
-                                } catch (err) {
+                                  toast.success(
+                                    `${item.dishName} marked as ${data.isAvailable ? "Available" : "Unavailable"}`,
+                                  );
+                                } catch (err: any) {
                                   console.error(
                                     "Failed to toggle availability:",
                                     err,
+                                  );
+                                  toast.error(
+                                    err?.response?.data?.message ||
+                                      "Failed to update availability",
                                   );
                                 }
                               }}
@@ -1298,6 +1390,31 @@ export default function Dashboard() {
                     </div>
                   </div>
 
+                  {/* Images Upload */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium text-foreground">
+                      Replace Images (Max 5, up to 5MB each)
+                    </Label>
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => {
+                        if (e.target.files) {
+                          const filesArray = Array.from(e.target.files);
+                          if (filesArray.length > 5) {
+                            toast.error("Maximum 5 images allowed");
+                            return;
+                          }
+                          setEditMenuImages(filesArray);
+                        }
+                      }}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Leave empty to keep existing images.
+                    </p>
+                  </div>
+
                   {/* Action Buttons */}
                   <div className="flex gap-3 pt-4">
                     <Button
@@ -1366,39 +1483,47 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent className="text-center space-y-6">
                 <div className="inline-block p-8 bg-sage rounded-2xl">
-                  <div className="w-48 h-48 bg-white rounded-lg flex items-center justify-center">
-                    <div className="w-40 h-40 bg-black rounded-lg flex items-center justify-center">
-                      <QrCode className="w-32 h-32 text-white" />
-                    </div>
+                  <div className="w-48 h-48 bg-white rounded-lg flex items-center justify-center overflow-hidden">
+                    {qrImage ? (
+                      <img
+                        src={qrImage}
+                        alt={`QR Code for ${cafeinfo.cafename}`}
+                        className="w-44 h-44 object-contain"
+                      />
+                    ) : (
+                      <div className="w-40 h-40 bg-black rounded-lg flex items-center justify-center">
+                        <QrCode className="w-32 h-32 text-white" />
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="space-y-4">
-                  <div className="flex justify-center gap-4">
-                    {/*                     <Button
-                      variant="outline"
-                      className="flex items-center gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      PNG
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="flex items-center gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      SVG
-                    </Button> */}
-                  </div>
                   <div className="flex gap-3">
-                    <Button className="flex-1 bg-coral hover:bg-coral/90 text-coral-foreground">
-                      Print QR Code
-                    </Button>
+                    {qrImage && (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          const link = document.createElement("a");
+                          link.href = qrImage;
+                          link.download = `${(cafeinfo.cafename || "cafe").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-qr-code.png`;
+                          document.body.appendChild(link);
+                          link.click();
+                          document.body.removeChild(link);
+                        }}
+                        className="flex-1 bg-coral hover:bg-coral/90 text-coral-foreground"
+                      >
+                        <Download className="w-4 h-4 mr-2" />
+                        Download QR Code
+                      </Button>
+                    )}
                     <Button
                       asChild
                       variant="outline"
                       className="flex-1 border-primary text-primary hover:bg-primary/10"
                     >
-                      <Link to="/dashboard/qrcode">Generate QR Code</Link>
+                      <Link to="/dashboard/qrcode">
+                        {qrImage ? "Manage & Print QR Code" : "Generate QR Code"}
+                      </Link>
                     </Button>
                   </div>
                 </div>
@@ -1435,7 +1560,14 @@ export default function Dashboard() {
                   {/* Profile Avatar */}
                   <div className="flex justify-center mb-4">
                     <div className="w-20 h-20 bg-gradient-to-br from-primary to-food-600 rounded-full flex items-center justify-center shadow-lg">
-                      <span className="text-2xl font-bold text-white">AM</span>
+                      <span className="text-2xl font-bold text-white uppercase">
+                        {(profileData.fullname || "SD")
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((part) => part[0])
+                          .join("") || "SD"}
+                      </span>
                     </div>
                   </div>
 
@@ -1445,7 +1577,7 @@ export default function Dashboard() {
                       Full Name
                     </Label>
                     <div className="h-11 px-3 py-2 bg-muted/30 border border-border rounded-md flex items-center">
-                      <span className="text-foreground">
+                      <span className="text-foreground capitalize">
                         {profileData.fullname}
                       </span>
                     </div>

@@ -179,4 +179,25 @@ describe("cookie authentication API client", () => {
       "/users/logout",
     ]);
   });
+
+  it("preserves FormData payload and clears JSON/manual multipart Content-Type", async () => {
+    let capturedContentType: unknown = "unset";
+    let capturedData: unknown = null;
+    api.defaults.adapter = (async (config) => {
+      capturedContentType = config.headers?.get("Content-Type");
+      capturedData = config.data;
+      return respond(config, 200);
+    }) as AxiosAdapter;
+
+    const formData = new FormData();
+    formData.append("image", new Blob(["abc"], { type: "image/png" }), "test.png");
+
+    await api.post("/cafe/upload-image", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+
+    expect(capturedData).toBeInstanceOf(FormData);
+    expect(capturedContentType).not.toBe("application/json");
+    expect(capturedContentType).not.toBe("multipart/form-data");
+  });
 });

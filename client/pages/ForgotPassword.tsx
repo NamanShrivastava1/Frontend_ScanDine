@@ -95,7 +95,10 @@ export default function ForgotPassword() {
       
       setStep("reset");
     } catch (err: any) {
-      const message = err.response?.data?.message || "Failed to send reset OTP. Please check your email.";
+      const message =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        "Failed to send reset OTP. Please check your email.";
       setErrors({ general: message });
       toast.error(message);
     } finally {
@@ -109,6 +112,9 @@ export default function ForgotPassword() {
     try {
       const response = await api.post("/users/forget-password", { email });
       toast.success(response.data.message || "OTP resent successfully!");
+      if (response.data.userId) {
+        setUserId(response.data.userId);
+      }
       setOtp(Array(6).fill(""));
       inputRefs.current[0]?.focus();
     } catch (err: any) {

@@ -23,6 +23,7 @@ export default function SignIn() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [unverifiedUserId, setUnverifiedUserId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const navigate = useNavigate();
@@ -31,6 +32,7 @@ export default function SignIn() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({});
+    setUnverifiedUserId(null);
 
     // Basic validation before request
     const newErrors: Record<string, string> = {};
@@ -69,13 +71,21 @@ export default function SignIn() {
 
       // Handle backend validation errors
       if (axios.isAxiosError(error)) {
-        const backendMessage = error.response?.data?.message;
-        if (backendMessage) {
-          setErrors((prev) => ({
-            ...prev,
-            general: backendMessage,
-          }));
+        const backendMessage =
+          error.response?.data?.message ||
+          error.response?.data?.errors?.[0]?.msg ||
+          error.response?.data?.error ||
+          error.message ||
+          "Something went wrong. Please try again.";
+        if (error.response?.status === 403 && error.response?.data?.userId) {
+          const userId = String(error.response.data.userId);
+          sessionStorage.setItem("otpUserId", userId);
+          setUnverifiedUserId(userId);
         }
+        setErrors((prev) => ({
+          ...prev,
+          general: backendMessage,
+        }));
       } else {
         setErrors((prev) => ({
           ...prev,
@@ -186,9 +196,20 @@ export default function SignIn() {
 
             {/* Backend Error Message */}
             {errors.general && (
-              <p className="text-sm text-destructive text-center">
-                {errors.general}
-              </p>
+              <div className="text-sm text-destructive text-center space-y-2">
+                <p>{errors.general}</p>
+                {unverifiedUserId && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-primary"
+                    onClick={() => navigate("/verify-otp")}
+                  >
+                    Verify your email now →
+                  </Button>
+                )}
+              </div>
             )}
 
             {/* Forgot Password Link */}

@@ -40,6 +40,8 @@ export default function SignUp() {
 
     if (!formData.fullname.trim()) {
       newErrors.fullname = "Full name is required";
+    } else if (formData.fullname.trim().length < 3) {
+      newErrors.fullname = "Full name must be at least 3 characters";
     }
 
     if (!formData.email.trim()) {
@@ -48,10 +50,13 @@ export default function SignUp() {
       newErrors.email = "Email is invalid";
     }
 
-    if (!formData.mobile.trim()) {
+    const trimmedMobile = formData.mobile.trim();
+    if (!trimmedMobile) {
       newErrors.mobile = "Mobile number is required";
-    } else if (!/^\+?[\d\s-()]+$/.test(formData.mobile)) {
+    } else if (!/^\+?[\d\s-()]+$/.test(trimmedMobile)) {
       newErrors.mobile = "Mobile number is invalid";
+    } else if (trimmedMobile.length < 10 || trimmedMobile.length > 15) {
+      newErrors.mobile = "Mobile number must be between 10 and 15 characters";
     }
 
     if (!formData.password) {
@@ -107,11 +112,13 @@ export default function SignUp() {
 
       const message =
         error?.response?.data?.message ||
+        error?.response?.data?.errors?.[0]?.msg ||
+        error?.response?.data?.error ||
         error.message ||
         "Something went wrong during registration.";
 
       setErrors((prev) => ({ ...prev, backend: message }));
-      toast.error("An error occurred during registration. Please try again later.");
+      toast.error(message);
     } finally {
       // Always stop the spinner
       setIsSubmitting(false);

@@ -22,6 +22,7 @@ interface AuthContextValue {
   isLoading: boolean;
   refreshCurrentUser: () => Promise<AuthUser>;
   logout: () => Promise<void>;
+  clearAuth: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -62,6 +63,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     publishAuthEvent("logout");
   }, []);
 
+  const clearAuth = useCallback(() => {
+    setUser(null);
+    setIsLoading(false);
+  }, []);
+
   useEffect(() => {
     const handleAuthEvent = (type: AuthEventType) => {
       if (type === "expired" || type === "logout") {
@@ -87,8 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [navigate, refreshCurrentUser]);
 
   const value = useMemo(
-    () => ({ user, isLoading, refreshCurrentUser, logout }),
-    [user, isLoading, refreshCurrentUser, logout],
+    () => ({ user, isLoading, refreshCurrentUser, logout, clearAuth }),
+    [user, isLoading, refreshCurrentUser, logout, clearAuth],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

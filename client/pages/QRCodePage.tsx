@@ -11,140 +11,182 @@ import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import { useDarkMode } from "@/hooks/use-dark-mode";
-import axios from "axios";
 import api from "@/lib/api";
+import { useAuth } from "@/auth/AuthProvider";
+
+interface CafeSummary {
+  _id: string;
+  cafename: string;
+  qrCode?: string | null;
+}
 
 export default function QRCodePage() {
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const [isLoadingData, setIsLoadingData] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [qrCodeGenerated, setQrCodeGenerated] = useState(false);
   const { isDarkMode, toggleDarkMode } = useDarkMode();
   const [qrImage, setQrImage] = useState("");
+  const [cafe, setCafe] = useState<CafeSummary | null>(null);
+  const [hasMenu, setHasMenu] = useState(false);
 
   useEffect(() => {
-    api
-      .get("/cafe/generate-qr")
-      .then((res) => {
-        setQrImage(res.data.qrCode); // This is the base64 image
-      })
-      .catch((err) => {
-        console.error("QR Fetch Error:", err);
-      });
-  }, []);
-
-  // Mock café data - replace with real data later
-  const cafeData = {
-    id: "cafe-central-123",
-    slug: "cafe-central",
-    name: "Café Central",
-    hasInfo: true,
-    hasMenu: true,
-  };
-
-  const menuUrl = `https://menuqr.app/menu/${cafeData.slug}`;
-
-  // Check if QR code exists on component mount
-  useState(() => {
-    const savedQrStatus = localStorage.getItem(`qr_generated_${cafeData.id}`);
-    if (savedQrStatus === "true") {
-      setQrCodeGenerated(true);
+    if (isAuthLoading) return;
+    if (!user) {
+      setIsLoadingData(false);
+      return;
     }
-  });
+
+    const loadCafeAndMenu = async () => {
+      setIsLoadingData(true);
+      try {
+        const [cafeResult, menuResult] = await Promise.allSettled([
+          api.get("/cafe/showCafe"),
+          api.get("/menu/my-menu"),
+        ]);
+
+        if (cafeResult.status === "fulfilled" && cafeResult.value.data?.cafe) {
+          const loadedCafe: CafeSummary = cafeResult.value.data.cafe;
+          setCafe(loadedCafe);
+
+          if (loadedCafe.qrCode) {
+            setQrImage(loadedCafe.qrCode);
+            setQrCodeGenerated(true);
+          } else {
+            try {
+              const qrRes = await api.get("/cafe/generate-qr");
+              if (qrRes.data?.qrCode) {
+                setQrImage(qrRes.data.qrCode);
+                setQrCodeGenerated(true);
+              }
+            } catch (qrErr) {
+              console.error("QR Fetch Error:", qrErr);
+            }
+          }
+        } else {
+          setCafe(null);
+        }
+
+        if (menuResult.status === "fulfilled") {
+          const items = menuResult.value.data?.menuItems || [];
+          setHasMenu(items.length > 0);
+        } else {
+          setHasMenu(false);
+        }
+      } finally {
+        setIsLoadingData(false);
+      }
+    };
+
+    loadCafeAndMenu();
+  }, [isAuthLoading, user]);
+
+  const cafeSlug = (cafe?.cafename || "cafe")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  const menuUrl = cafe?._id
+    ? `https://scan-dine.vercel.app/menu/${cafe._id}`
+    : "";
 
   const handleGenerateQR = async () => {
     setIsGenerating(true);
-
     try {
-      // Simulate QR generation process
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-
-      // In a real implementation, you would call a QR generation API
-      // For now, we'll mark it as generated and save to localStorage
+      const res = await api.get("/cafe/generate-qr");
+      if (!res.data?.qrCode) {
+        throw new Error("No QR code returned from server");
+      }
+      setQrImage(res.data.qrCode);
       setQrCodeGenerated(true);
-      localStorage.setItem(`qr_generated_${cafeData.id}`, "true");
-
       toast.success("QR Code generated successfully!");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error generating QR code:", error);
-      toast.error("Failed to generate QR code. Please try again.");
+      toast.error(
+        error?.response?.data?.message ||
+          "Failed to generate QR code. Please try again.",
+      );
     } finally {
       setIsGenerating(false);
     }
   };
 
   const handleDownloadPNG = async () => {
-  setIsDownloading(true);
-  try {
-    if (!qrImage) {
-      toast.error("QR Code not available yet!");
-      return;
+    setIsDownloading(true);
+    try {
+      if (!qrImage) {
+        toast.error("QR Code not available yet!");
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.href = qrImage;
+      link.download = `${cafeSlug}-qr-code.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      toast.success("QR Code downloaded as PNG successfully!");
+    } catch (error) {
+      console.error("Error downloading PNG:", error);
+      toast.error("Failed to download QR code. Please try again.");
+    } finally {
+      setIsDownloading(false);
     }
-
-    const link = document.createElement("a");
-    link.href = qrImage; // use the actual base64 QR from backend
-    link.download = `${cafeData.slug}-qr-code.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    toast.success("QR Code downloaded as PNG successfully!");
-  } catch (error) {
-    console.error("Error downloading PNG:", error);
-    toast.error("Failed to download QR code. Please try again.");
-  } finally {
-    setIsDownloading(false);
-  }
-};
-
+  };
 
   const handleDownloadSVG = async () => {
-  setIsDownloading(true);
+    setIsDownloading(true);
+    try {
+      if (!qrImage) {
+        toast.error("QR Code not available yet!");
+        return;
+      }
 
-  try {
-    if (!qrImage) {
-      toast.error("QR Code not available yet!");
-      return;
-    }
-
-    // For now, just wrap your PNG base64 inside an <image> tag in SVG
-    const svgContent = `
+      const svgContent = `
       <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
         <rect width="256" height="256" fill="white"/>
         <image href="${qrImage}" x="0" y="0" height="256" width="256"/>
       </svg>
     `;
 
-    const blob = new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${cafeData.slug}-qr-code.svg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(link.href);
+      const blob = new Blob([svgContent], {
+        type: "image/svg+xml;charset=utf-8",
+      });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${cafeSlug}-qr-code.svg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
 
-    toast.success("QR Code downloaded as SVG successfully!");
-  } catch (error) {
-    console.error("Error downloading SVG:", error);
-    toast.error("Failed to download QR code. Please try again.");
-  } finally {
-    setIsDownloading(false);
-  }
-};
-
+      toast.success("QR Code downloaded as SVG successfully!");
+    } catch (error) {
+      console.error("Error downloading SVG:", error);
+      toast.error("Failed to download QR code. Please try again.");
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const handlePrint = () => {
-    setIsPrinting(true);
+    if (!qrImage) {
+      toast.error("QR Code not available yet!");
+      return;
+    }
 
+    setIsPrinting(true);
     try {
-      // Create a print-specific window
       const printWindow = window.open("", "", "width=600,height=600");
       if (printWindow) {
-        printWindow.document.write(`
+        const doc = printWindow.document;
+        doc.open();
+        doc.write(`
           <html>
             <head>
-              <title>QR Code - ${cafeData.name}</title>
+              <title>QR Code</title>
               <style>
                 body {
                   display: flex;
@@ -162,8 +204,10 @@ export default function QRCodePage() {
                   width: 300px;
                   height: 300px;
                   border: 2px solid #000;
+                  padding: 12px;
+                  background: #fff;
                   margin: 20px auto;
-                  background: #000;
+                  display: block;
                 }
                 h2 { margin: 10px 0; }
                 p { margin: 5px 0; font-size: 14px; color: #666; }
@@ -171,20 +215,27 @@ export default function QRCodePage() {
             </head>
             <body>
               <div class="qr-container">
-                <div class="qr-code"></div>
-                <h2>${cafeData.name}</h2>
-                <p>${menuUrl}</p>
+                <img id="qr-print-img" class="qr-code" alt="QR Code" />
+                <h2 id="qr-print-title"></h2>
+                <p id="qr-print-url"></p>
                 <p>Scan to view our digital menu</p>
               </div>
             </body>
           </html>
         `);
-        printWindow.document.close();
+        doc.close();
+        const imgEl = doc.getElementById("qr-print-img") as HTMLImageElement | null;
+        const titleEl = doc.getElementById("qr-print-title");
+        const urlEl = doc.getElementById("qr-print-url");
+        if (imgEl) imgEl.src = qrImage;
+        if (titleEl) titleEl.textContent = cafe?.cafename || "ScanDine Café";
+        if (urlEl) urlEl.textContent = menuUrl;
+
+        printWindow.focus();
         printWindow.print();
         printWindow.close();
       }
 
-      // Show success message after a short delay
       setTimeout(() => {
         toast.success("Print dialog opened successfully!");
         setIsPrinting(false);
@@ -196,13 +247,41 @@ export default function QRCodePage() {
     }
   };
 
-  // Check if café has required data
-  const hasRequiredData = cafeData.hasInfo && cafeData.hasMenu;
+  if (isAuthLoading || isLoadingData) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <p className="text-muted-foreground">Loading QR Code generator...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background px-4 text-center">
+        <h1 className="text-2xl font-bold text-foreground">
+          Sign in to manage your QR Code
+        </h1>
+        <p className="text-muted-foreground">
+          You need to be logged in as a café owner to generate or print your QR code.
+        </p>
+        <div className="flex gap-3">
+          <Button asChild>
+            <Link to="/signin">Sign In</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/">Back Home</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const hasInfo = Boolean(cafe?._id);
+  const hasRequiredData = hasInfo;
 
   if (!hasRequiredData) {
     return (
       <div className="min-h-screen bg-background">
-        {/* Header */}
         <header className="bg-card border-b border-border">
           <div className="container mx-auto px-4 py-4">
             <div className="flex items-center justify-between">
@@ -227,7 +306,6 @@ export default function QRCodePage() {
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                {/* Dark Mode Toggle */}
                 <Button
                   variant="outline"
                   size="sm"
@@ -248,7 +326,6 @@ export default function QRCodePage() {
           </div>
         </header>
 
-        {/* Placeholder Content */}
         <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-[calc(100vh-120px)]">
           <Card className="w-full max-w-md border-none shadow-lg bg-card/70 backdrop-blur-sm text-center">
             <CardHeader>
@@ -259,7 +336,7 @@ export default function QRCodePage() {
                 Setup Required
               </CardTitle>
               <CardDescription className="text-lg">
-                Please add your café info or menu before generating a QR code.
+                Please save your café information before generating a QR code.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -269,15 +346,15 @@ export default function QRCodePage() {
               <ul className="text-sm text-muted-foreground space-y-2 text-left">
                 <li className="flex items-center gap-2">
                   <div
-                    className={`w-2 h-2 rounded-full ${cafeData.hasInfo ? "bg-fresh-500" : "bg-destructive"}`}
+                    className={`w-2 h-2 rounded-full ${hasInfo ? "bg-fresh-500" : "bg-destructive"}`}
                   ></div>
-                  Café information (name, address, etc.)
+                  Café information (name, address, phone number)
                 </li>
                 <li className="flex items-center gap-2">
                   <div
-                    className={`w-2 h-2 rounded-full ${cafeData.hasMenu ? "bg-fresh-500" : "bg-destructive"}`}
+                    className={`w-2 h-2 rounded-full ${hasMenu ? "bg-fresh-500" : "bg-amber-500"}`}
                   ></div>
-                  At least one menu item
+                  Menu items (optional, can be added anytime)
                 </li>
               </ul>
               <div className="pt-4">
@@ -297,7 +374,6 @@ export default function QRCodePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="bg-card border-b border-border">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
@@ -322,7 +398,6 @@ export default function QRCodePage() {
               </div>
             </div>
             <div className="flex items-center gap-3">
-              {/* Dark Mode Toggle */}
               <Button
                 variant="outline"
                 size="sm"
@@ -343,10 +418,8 @@ export default function QRCodePage() {
         </div>
       </header>
 
-      {/* Main Content */}
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-2xl mx-auto">
-          {/* Page Title */}
           <div className="text-center mb-8">
             <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-4">
               {qrCodeGenerated ? "Your QR Code" : "QR Code Generator"}
@@ -354,13 +427,11 @@ export default function QRCodePage() {
             <p className="text-lg text-muted-foreground">
               {qrCodeGenerated
                 ? "Download and print your QR code for customers to scan"
-                : "Generate your QR code to start accepting digital menu orders"}
+                : "Generate your QR code to start sharing your digital menu"}
             </p>
           </div>
 
-          {/* Conditional Content */}
           {!qrCodeGenerated ? (
-            /* No QR Code Generated State */
             <Card className="border-none shadow-lg bg-card/70 backdrop-blur-sm">
               <CardContent className="p-12 text-center">
                 <div className="w-24 h-24 bg-muted/30 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -373,8 +444,8 @@ export default function QRCodePage() {
 
                 <p className="text-muted-foreground mb-8 max-w-md mx-auto">
                   Create your QR code to let customers access your digital menu
-                  instantly. Once generated, you can download and print it for
-                  your café.
+                  instantly. Once generated, you can download and print it for{" "}
+                  {cafe?.cafename}.
                 </p>
 
                 <Button
@@ -399,49 +470,47 @@ export default function QRCodePage() {
                 <div className="mt-8 p-4 bg-accent/20 rounded-lg">
                   <p className="text-sm text-muted-foreground">
                     <strong>"One scan is all it takes to get your café orders flowing!"</strong>
-                    <br />
-{/*                     <span className="font-mono text-xs">{menuUrl}</span> */}
                   </p>
                 </div>
               </CardContent>
             </Card>
           ) : (
-            /* QR Code Generated State */
             <Card className="border-none shadow-lg bg-card/70 backdrop-blur-sm mb-8">
               <CardContent className="p-8">
-                {/* QR Code Display */}
                 <div className="flex justify-center mb-6">
                   <div className="p-8 bg-sage rounded-2xl shadow-lg">
                     <div className="w-64 h-64 bg-white rounded-lg flex items-center justify-center">
-                      <div className="w-56 h-56 bg-black rounded-lg flex items-center justify-center">
-                        {qrImage ? (
-                          <img
-                            src={qrImage}
-                            alt="QR Code"
-                            className="w-48 h-48 rounded bg-white p-1"
-                          />
-                        ) : (
-                          <span className="text-white animate-pulse">
-                            Loading...
-                          </span>
-                        )}
-                      </div>
+                      {qrImage ? (
+                        <img
+                          src={qrImage}
+                          alt={`QR Code for ${cafe?.cafename}`}
+                          className="w-56 h-56 rounded bg-white p-1"
+                        />
+                      ) : (
+                        <span className="text-muted-foreground animate-pulse">
+                          Loading...
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* Café Info */}
-                <div className="text-center mb-6">
-                  <h2 className="text-xl font-semibold text-foreground mb-2">
-                    {/* {cafeData.name} */}
+                <div className="text-center mb-6 space-y-2">
+                  <h2 className="text-xl font-semibold text-foreground">
+                    {cafe?.cafename}
                   </h2>
-                  <p className="text-sm text-muted-foreground font-mono bg-muted/30 px-3 py-1 rounded-md inline-block">
-                    {/* {menuUrl} */}
-                    Thank you for using ScanDine!
-                  </p>
+                  {menuUrl && (
+                    <p className="text-xs text-muted-foreground font-mono bg-muted/40 px-3 py-1.5 rounded-md inline-block break-all">
+                      {menuUrl}
+                    </p>
+                  )}
+                  {!hasMenu && (
+                    <p className="text-xs text-amber-600">
+                      Tip: Your menu is currently empty. Add items in the Dashboard so customers see your dishes when they scan.
+                    </p>
+                  )}
                 </div>
 
-                {/* Download Buttons */}
                 <div className="flex gap-3 mb-4">
                   <Button
                     onClick={handleDownloadPNG}
@@ -482,7 +551,6 @@ export default function QRCodePage() {
                   </Button>
                 </div>
 
-                {/* Print Button */}
                 <Button
                   onClick={handlePrint}
                   disabled={isPrinting}
@@ -500,26 +568,10 @@ export default function QRCodePage() {
                     </>
                   )}
                 </Button>
-
-                {/* Regenerate Option */}
-                <div className="mt-6 pt-6 border-t border-border">
-                  <Button
-                    onClick={() => {
-                      setQrCodeGenerated(false);
-                      localStorage.removeItem(`qr_generated_${cafeData.id}`);
-                    }}
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-muted-foreground hover:text-foreground"
-                  >
-                    Regenerate QR Code
-                  </Button>
-                </div>
               </CardContent>
             </Card>
           )}
 
-          {/* Instructions Card */}
           <Card className="border-none shadow-sm bg-card/50">
             <CardHeader>
               <CardTitle className="text-lg">How to use your QR Code</CardTitle>

@@ -17,7 +17,6 @@ import {
   MapPin,
   Linkedin,
   Github,
-  Instagram,
   Send,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -235,7 +234,7 @@ export default function Contact() {
                   <div>
                     <p className="font-medium text-foreground">Email</p>
                     <a
-                      href="mailto:contact@menumate.in"
+                      href="mailto:scandine.inquiry@gmail.com"
                       className="text-primary hover:text-primary/80 transition-colors"
                     >
                       scandine.inquiry@gmail.com
@@ -250,7 +249,7 @@ export default function Contact() {
                   <div>
                     <p className="font-medium text-foreground">Phone</p>
                     <a
-                      href="tel:+91XXXXXXXXXX"
+                      href="tel:+916262685831"
                       className="text-fresh-600 hover:text-fresh-700 transition-colors"
                     >
                       +91-6262685831 / 8839040536
@@ -283,30 +282,47 @@ export default function Contact() {
               <CardContent>
                 <div className="flex gap-4">
                   <Button
+                    asChild
                     variant="outline"
                     size="lg"
                     className="flex-1 flex items-center justify-center gap-2 h-12 hover:bg-blue-50 hover:border-blue-300 transition-colors"
                   >
-                    <Linkedin className="w-5 h-5 text-blue-600" />
-                    <span className="hidden sm:inline">LinkedIn</span>
+                    <a
+                      href="https://www.linkedin.com/in/naman-shrivastava1"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Linkedin className="w-5 h-5 text-blue-600" />
+                      <span className="hidden sm:inline">LinkedIn</span>
+                    </a>
                   </Button>
 
                   <Button
+                    asChild
                     variant="outline"
                     size="lg"
                     className="flex-1 flex items-center justify-center gap-2 h-12 hover:bg-gray-50 hover:border-gray-400 transition-colors"
                   >
-                    <Github className="w-5 h-5 text-gray-700" />
-                    <span className="hidden sm:inline">GitHub</span>
+                    <a
+                      href="https://github.com/NamanShrivastava1"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Github className="w-5 h-5 text-gray-700" />
+                      <span className="hidden sm:inline">GitHub</span>
+                    </a>
                   </Button>
 
                   <Button
+                    asChild
                     variant="outline"
                     size="lg"
                     className="flex-1 flex items-center justify-center gap-2 h-12 hover:bg-pink-50 hover:border-pink-300 transition-colors"
                   >
-                    <Instagram className="w-5 h-5 text-pink-600" />
-                    <span className="hidden sm:inline">Instagram</span>
+                    <a href="mailto:scandine.inquiry@gmail.com">
+                      <Mail className="w-5 h-5 text-pink-600" />
+                      <span className="hidden sm:inline">Email</span>
+                    </a>
                   </Button>
                 </div>
               </CardContent>
