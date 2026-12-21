@@ -89,7 +89,9 @@ export default function SignUp() {
       }
 
       sessionStorage.setItem("otpUserId", userId);
-      toast.success("OTP sent! Please verify your email.");
+      toast.success(
+        response.data?.message || "OTP sent! Please verify your email.",
+      );
       navigate("/verify-otp");
 
       setFormData({
