@@ -18,41 +18,20 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useDarkMode } from "@/hooks/use-dark-mode";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
-import api from "@/lib/api";
+import { useAuth } from "@/auth/AuthProvider";
 
 export default function Index() {
-  // Dark mode functionality
   const { isDarkMode, toggleDarkMode } = useDarkMode();
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const res = await api.get("/users/me");
-        setIsLoggedIn(true);
-      } catch (err) {
-        setIsLoggedIn(false);
-      } finally {
-        setIsCheckingAuth(false);
-      }
-    };
-
-    checkAuth();
-  }, []);
+  const { user, isLoading, logout } = useAuth();
 
   const signOutHandler = async () => {
-    const response = await api.post("/users/logout");
-
-    setIsLoggedIn(false);
-    navigate("/signin");
-
-    toast.success("You have been signed out successfully!");
-    console.log(response);
+    try {
+      await logout();
+      toast.success("You have been signed out successfully!");
+    } catch (error) {
+      toast.error("Unable to sign out. Please try again.");
+      console.error("Error signing out:", error);
+    }
   };
 
   return (
@@ -105,8 +84,8 @@ export default function Index() {
             </Button>
 
             {/* Auth Buttons */}
-            {!isCheckingAuth &&
-              (isLoggedIn ? (
+            {!isLoading &&
+              (user ? (
                 <Button
                   variant="outline"
                   size="sm"

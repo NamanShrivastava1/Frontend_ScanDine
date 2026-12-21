@@ -73,17 +73,24 @@ export default function SignUp() {
     setIsSubmitting(true);
 
     try {
-      const response = await api.post("/users/register", formData);
+      const { fullname, email, mobile, password } = formData;
+      const response = await api.post("/users/register", {
+        fullname,
+        email,
+        mobile,
+        password,
+      });
+      const userId = response.data?.userId;
 
-      console.log(response.data);
-
-      if (response.data.success) {
-        localStorage.setItem("otpUserId", response.data.userId);
-        toast.success("OTP sent! Please verify your email.");
-        navigate("/verify-otp");
-      } else {
-        toast.error(response.data.message);
+      if (!userId) {
+        throw new Error(
+          response.data?.message || "Registration did not return a user ID.",
+        );
       }
+
+      sessionStorage.setItem("otpUserId", userId);
+      toast.success("OTP sent! Please verify your email.");
+      navigate("/verify-otp");
 
       setFormData({
         fullname: "",
@@ -93,12 +100,12 @@ export default function SignUp() {
         confirmPassword: "",
       });
 
-      // alert("Account created successfully! Welcome to MenuQR!");
     } catch (error: any) {
       console.log("Error during registration:", error);
 
       const message =
         error?.response?.data?.message ||
+        error.message ||
         "Something went wrong during registration.";
 
       setErrors((prev) => ({ ...prev, backend: message }));

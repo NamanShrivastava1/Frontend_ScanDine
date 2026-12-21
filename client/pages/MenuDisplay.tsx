@@ -52,8 +52,8 @@ export default function MenuDisplay() {
     const fetchCafeAndMenu = async () => {
       try {
         const [cafesRes, menuRes] = await Promise.all([
-          api.get("/cafe/public-cafes"),
-          api.get(`/menu/${cafeId}`),
+          api.get("/cafe/public-cafes", { skipAuthRefresh: true }),
+          api.get(`/menu/${cafeId}`, { skipAuthRefresh: true }),
         ]);
 
         const allCafes = cafesRes.data.cafes;

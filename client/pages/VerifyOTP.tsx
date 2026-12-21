@@ -34,9 +34,10 @@ export default function VerifyOtp() {
   };
 
   const handleVerify = async () => {
-    const userId = localStorage.getItem("otpUserId");
+    const userId = sessionStorage.getItem("otpUserId");
     if (!userId) {
-      toast.error("No user ID found");
+      toast.error("No registration to verify. Please register again.");
+      navigate("/signup");
       return;
     }
 
@@ -50,7 +51,7 @@ export default function VerifyOtp() {
     try {
       const res = await api.post("/users/verify-otp", { userId, otp: enteredOtp });
       toast.success(res.data.message);
-      localStorage.removeItem("otpUserId");
+      sessionStorage.removeItem("otpUserId");
       setStatus("success");
       setTimeout(() => navigate("/signin"), 1500);
     } catch (err: any) {
@@ -63,7 +64,7 @@ export default function VerifyOtp() {
 
   const handleResend = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    const userId = localStorage.getItem("otpUserId");
+    const userId = sessionStorage.getItem("otpUserId");
     if (!userId) {
       toast.error("No user ID found. Please register again.");
       return;

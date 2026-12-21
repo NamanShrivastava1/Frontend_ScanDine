@@ -15,7 +15,9 @@ export default function Search() {
   useEffect(() => {
     const fetchCafes = async () => {
       try {
-        const response = await api.get("/cafe/public-cafes");
+        const response = await api.get("/cafe/public-cafes", {
+          skipAuthRefresh: true,
+        });
         setCafes(response.data.cafes);
       } catch (error) {
         console.error("Failed to fetch cafes", error);

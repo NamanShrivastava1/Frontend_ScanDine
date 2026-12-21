@@ -14,6 +14,7 @@ import { useState } from "react";
 import axios from "axios";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
+import { useAuth } from "@/auth/AuthProvider";
 
 export default function SignIn() {
   const [formData, setFormData] = useState({
@@ -25,6 +26,7 @@ export default function SignIn() {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const navigate = useNavigate();
+  const { refreshCurrentUser } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,9 +53,12 @@ export default function SignIn() {
     setIsSubmitting(true);
 
     try {
-      const response = await api.post("/users/login", formData);
+      await api.post("/users/login", {
+        email: formData.email,
+        password: formData.password,
+      });
+      await refreshCurrentUser();
 
-      console.log(response.data);
       toast.success("Welcome to ScanDine!");
 
       setFormData({ email: "", password: "" });
@@ -226,12 +231,6 @@ export default function SignIn() {
             </div>
           </form>
 
-          {/* Demo Credentials */}
-          <div className="mt-6 p-4 bg-accent/30 rounded-lg">
-            <p className="text-xs text-muted-foreground text-center">
-              <strong>Demo:</strong> Use any email and password to sign in
-            </p>
-          </div>
         </CardContent>
       </Card>
     </div>

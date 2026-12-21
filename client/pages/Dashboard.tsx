@@ -59,12 +59,14 @@ import axios from "axios";
 import api from "@/lib/api";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import { useAuth } from "@/auth/AuthProvider";
 
 export default function Dashboard() {
   const [menuItems, setMenuItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { user, isLoading: isAuthLoading, logout } = useAuth();
+  const isAuthenticated = Boolean(user);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -460,12 +462,13 @@ export default function Dashboard() {
   };
 
   const signOutHandler = async () => {
-    const response = await api.get("/users/logout");
-
-    navigate("/signin");
-
-    toast.success("You have been signed out successfully!");
-    console.log(response);
+    try {
+      await logout();
+      toast.success("You have been signed out successfully!");
+    } catch (error) {
+      toast.error("Unable to sign out. Please try again.");
+      console.error("Error signing out:", error);
+    }
   };
 
   useEffect(() => {
@@ -587,32 +590,13 @@ export default function Dashboard() {
     fetchCafe();
   }, []);
 
-  useEffect(() => {
-    const checkAuthentication = async () => {
-      try {
-        await api.get("/users/me");
-        setIsAuthenticated(true);
-      } catch (error: any) {
-        if (error.response?.status === 401) {
-          setError("Your session has expired. Please log in again.");
-          setTimeout(() => navigate("/signin"), 4000);
-        } else if (error.response?.status === 403) {
-          // User not verified
-          setError("Please verify your email before accessing the dashboard.");
-          setTimeout(() => navigate("/verify-otp"), 4000);
-        } else {
-          setError(
-            error.response?.data?.message ||
-              "You are not logged in. Please log in to access the Dashboard.",
-          );
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkAuthentication();
-  }, [navigate]);
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <p className="text-muted-foreground">Checking your session...</p>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
