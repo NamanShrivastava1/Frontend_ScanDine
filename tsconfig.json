@@ -32,7 +32,7 @@
       "@shared/*": ["./shared/*"]
     },
 
-    "ignoreDeprecations": "6.0"
+    "ignoreDeprecations": "5.0"
   },
 
   "include": ["client/**/*", "shared/**/*", "vite.config.ts"],

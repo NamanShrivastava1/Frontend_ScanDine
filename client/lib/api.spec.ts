@@ -36,7 +36,6 @@ function respond(
 }
 
 beforeAll(async () => {
-  vi.stubEnv("VITE_API_BASE_URL", "https://api.example.test/api/v1");
   ({ default: api } = await import("./api"));
   originalAdapter = api.defaults.adapter as AxiosAdapter;
 });
@@ -71,6 +70,7 @@ describe("cookie authentication API client", () => {
       "/menu/private",
     ]);
     expect(api.defaults.withCredentials).toBe(true);
+    expect(api.defaults.baseURL).toBe("/api/v1");
     expect(protectedCalls).toBe(2);
     expect(requestConfigs.every((config) => config.withCredentials)).toBe(true);
     expect(
