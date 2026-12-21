@@ -37,7 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authFailureRedirect: false,
       });
       const currentUser =
-        response.data?.user ?? response.data?.data?.user ?? response.data;
+        response.data?.safeUser ??
+        response.data?.user ??
+        response.data?.data?.safeUser ??
+        response.data?.data?.user ??
+        response.data;
       if (!currentUser || typeof currentUser !== "object") {
         throw new Error("The current-user response did not contain a user.");
       }

@@ -474,10 +474,11 @@ export default function Dashboard() {
   useEffect(() => {
     const getUserProfile = async () => {
       const response = await api.get("/users/dashboard/profile");
+      const user = response.data.safeUser ?? response.data.user;
       setProfileData({
-        fullname: response.data.user.fullname,
-        email: response.data.user.email,
-        mobile: response.data.user.mobile,
+        fullname: user.fullname,
+        email: user.email,
+        mobile: user.mobile,
       });
       console.log(response);
     };
